@@ -128,25 +128,6 @@ const mapData = {
       )
     }
 
-    <details class="coverage-table">
-      <summary>All mapped datasets and their coverage ({mapped.length})</summary>
-      <table>
-        <thead>
-          <tr><th scope="col">Dataset</th><th scope="col">Coverage</th></tr>
-        </thead>
-        <tbody>
-          {
-            mapped.map((d) => (
-              <tr>
-                <td><a href={d.href}>{d.title}</a></td>
-                <td>{d.label}</td>
-              </tr>
-            ))
-          }
-        </tbody>
-      </table>
-    </details>
-
     <p class="source-note">
       Boundaries: U.S. Census Bureau cartographic boundary files, 2025, 1:20,000,000. Puerto Rico and the island areas
       are not shown.
@@ -658,8 +639,7 @@ const mapData = {
       font-size: var(--font-size-xs);
     }
 
-    .not-mapped,
-    .coverage-table {
+    .not-mapped {
       margin: 0 0 var(--space-4);
       font-size: var(--font-size-sm);
     }
@@ -667,25 +647,6 @@ const mapData = {
     .not-mapped h2 {
       font-size: var(--font-size-base);
       margin: 0 0 var(--space-2);
-    }
-
-    .coverage-table summary {
-      cursor: pointer;
-      font-weight: 600;
-    }
-
-    .coverage-table table {
-      width: 100%;
-      margin-top: var(--space-3);
-      border-collapse: collapse;
-    }
-
-    .coverage-table th,
-    .coverage-table td {
-      text-align: left;
-      padding: var(--space-2);
-      border-bottom: 1px solid var(--color-border);
-      vertical-align: top;
     }
 
     .source-note {
