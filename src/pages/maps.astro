@@ -140,14 +140,13 @@ const mapData = {
     import { feature, mesh } from 'topojson-client';
     import {
       buildBoundaryIndex,
-      classForCount,
-      countClasses,
+      countColor,
+      countRange,
       countsByCounty,
       coverageInCounty,
       datasetsForCounty,
       expandCoverage,
       type BoundaryArea,
-      type CountClass,
       type CoverageDataset,
     } from '@lib/data/coverageMap';
 
@@ -173,11 +172,13 @@ const mapData = {
       objects: { states: unknown; counties: unknown };
     }
 
-    // One-hue ordinal ramp (validated: monotone lightness, light end >= 2:1 on white).
-    const RAMP = ['#79c0b6', '#4fa89c', '#2a8c80', '#126e63', '#0a4a43'];
+    // Ends of the one-hue teal ramp (validated: light end >= 2:1 on white). The count view shades
+    // counties continuously between them, mixed in OKLab on a square-root scale (countColor).
+    const RAMP_LIGHT = '#79c0b6';
+    const RAMP_DARK = '#0a4a43';
     const HIGHLIGHT = '#0E7265';
     const OUTLINE = '#334155';
-    // Selected county outline: reads on both the light and dark ramp steps and on bare tiles.
+    // Selected county outline: reads on both ends of the ramp and on bare tiles.
     const SELECTED = '#D97706';
     const LOWER_48: [[number, number], [number, number]] = [[24.4, -124.8], [49.4, -66.9]];
     // Wide enough for Alaska (Aleutians shifted west of -180) and Hawaii.
@@ -241,7 +242,7 @@ const mapData = {
 
       const index = buildBoundaryIndex(toAreas(statesGeo), toAreas(countiesGeo));
       const counts = countsByCounty(data.datasets, index);
-      const classes: CountClass[] = countClasses(counts.values(), RAMP.length);
+      const range = countRange(counts.values());
       const nationalCount = data.datasets.filter((d) => d.national).length;
 
       let mode: 'count' | 'dataset' = 'count';
@@ -264,8 +265,7 @@ const mapData = {
 
       function fillFor(geoid: string): string | null {
         if (mode === 'dataset') return highlighted.has(geoid) ? HIGHLIGHT : null;
-        const cls = classForCount(counts.get(geoid) ?? 0, classes);
-        return cls ? RAMP[cls.step] : null;
+        return range ? countColor(counts.get(geoid) ?? 0, range, RAMP_LIGHT, RAMP_DARK) : null;
       }
 
       function countyStyle(feature: BoundaryFeature) {
@@ -330,15 +330,34 @@ const mapData = {
         title.className = 'legend-title';
         title.textContent = 'Datasets covering each county';
         legendEl.append(title);
-        for (const cls of classes) {
-          const text = cls.min === cls.max ? plural(cls.min, 'dataset') : `${cls.min}–${cls.max} datasets`;
-          legendEl.append(swatch(RAMP[cls.step], text));
+        if (range && range.min === range.max) {
+          legendEl.append(swatch(countColor(range.min, range, RAMP_LIGHT, RAMP_DARK), plural(range.min, 'dataset')));
+        } else if (range) {
+          legendEl.append(gradientBar(range));
         }
         if ([...counts.values()].some((n) => n === 0)) legendEl.append(swatch(null, '0 datasets'));
         noteEl.textContent =
-          classes.length === 1
-            ? `Every county is covered by the same ${plural(classes[0].min, 'dataset')}${nationalCount ? `, ${nationalCount} of them national` : ''}. Counties will stand out here as local or statewide datasets are added.`
+          range && range.min === range.max
+            ? `Every county is covered by the same ${plural(range.min, 'dataset')}${nationalCount ? `, ${nationalCount} of them national` : ''}. Counties will stand out here as local or statewide datasets are added.`
             : `National datasets count once in every county (${plural(nationalCount, 'national dataset')}), so darker counties have more statewide or local data.`;
+      }
+
+      // Stops sampled from countColor, so the bar shows the map's square-root scale and OKLab mix.
+      function gradientBar({ min, max }: { min: number; max: number }): HTMLElement {
+        const STOPS = 16;
+        const stops = Array.from({ length: STOPS + 1 }, (_, i) => {
+          const color = countColor(min + ((max - min) * i) / STOPS, { min, max }, RAMP_LIGHT, RAMP_DARK);
+          return `${color} ${(i * 100) / STOPS}%`;
+        });
+        const item = document.createElement('span');
+        item.className = 'legend-item legend-gradient';
+        const bar = document.createElement('span');
+        bar.className = 'legend-bar';
+        bar.style.background = `linear-gradient(to right, ${stops.join(', ')})`;
+        bar.setAttribute('role', 'img');
+        bar.setAttribute('aria-label', `Lighter is ${plural(min, 'dataset')}, darker is up to ${plural(max, 'dataset')}`);
+        item.append(document.createTextNode(String(min)), bar, document.createTextNode(plural(max, 'dataset')));
+        return item;
       }
 
       function setMode(next: 'count' | 'dataset') {
@@ -563,6 +582,13 @@ const mapData = {
 
     :global(.legend-swatch) {
       width: 18px;
+      height: 14px;
+      border-radius: 3px;
+      border: 1px solid var(--color-border-highlight);
+    }
+
+    :global(.legend-bar) {
+      width: 160px;
       height: 14px;
       border-radius: 3px;
       border: 1px solid var(--color-border-highlight);

@@ -168,7 +168,8 @@ is the site's list of valid FIPS codes.
   the browser it draws counties with `topojson-client` `feature()` and state lines with `mesh()`,
   using Leaflet from unpkg.
 - **Two views:**
-  - datasets per county (shaded)
+  - datasets per county, shaded on a continuous teal gradient from the smallest to the largest
+    nonzero count (mixed in OKLab, square-root scale, `countColor`); counties with none are unfilled
   - one dataset's coverage (with a note for national datasets, and a note that tract and ZIP
     data covers only part of each shaded county)
 - **Interaction:**
