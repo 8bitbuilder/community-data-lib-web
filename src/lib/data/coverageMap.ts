@@ -238,38 +238,84 @@ export function unknownCoverageFips(datasets: CoverageDataset[], index: Boundary
   return unknown;
 }
 
-export interface CountClass {
+export interface CountRange {
   min: number;
   max: number;
-  /** Index into the color ramp, 0 = lightest. */
-  step: number;
+}
+
+/** Smallest and largest nonzero count, or null when no county has any dataset. */
+export function countRange(counts: Iterable<number>): CountRange | null {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const n of counts) {
+    if (n <= 0) continue;
+    min = Math.min(min, n);
+    max = Math.max(max, n);
+  }
+  return min === Infinity ? null : { min, max };
 }
 
 /**
- * Legend classes for the count view. Zero gets no class (no fill). With no more
- * distinct counts than ramp steps, each count is its own class, spread across
- * the ramp; otherwise counts are split into `steps` equal integer ranges.
+ * Where a count sits on the count view's color scale, 0 (lightest) to 1 (darkest),
+ * or null for zero (no fill). Square-root scale over the range: national datasets
+ * put almost every county at the minimum and a few local-data counties far above
+ * it, and a linear scale would leave the counties just above the minimum (a
+ * statewide dataset) nearly indistinguishable from it. With one distinct count,
+ * every covered county gets the middle of the scale.
  */
-export function countClasses(counts: Iterable<number>, steps: number): CountClass[] {
-  const values = [...new Set([...counts].filter((n) => n > 0))].sort((a, b) => a - b);
-  if (values.length === 0) return [];
-  if (values.length <= steps) {
-    const spread = (i: number) =>
-      values.length === 1 ? Math.floor((steps - 1) / 2) : Math.round((i * (steps - 1)) / (values.length - 1));
-    return values.map((n, i) => ({ min: n, max: n, step: spread(i) }));
-  }
-  const min = values[0];
-  const max = values[values.length - 1];
-  const width = (max - min + 1) / steps;
-  return Array.from({ length: steps }, (_, i) => ({
-    min: Math.ceil(min + i * width),
-    max: i === steps - 1 ? max : Math.ceil(min + (i + 1) * width) - 1,
-    step: i,
-  })).filter((c) => c.min <= c.max);
+export function countPosition(count: number, range: CountRange): number | null {
+  if (count <= 0) return null;
+  if (range.max <= range.min) return 0.5;
+  const t = (count - range.min) / (range.max - range.min);
+  return Math.sqrt(Math.min(1, Math.max(0, t)));
 }
 
-export function classForCount(count: number, classes: CountClass[]): CountClass | null {
-  return classes.find((c) => count >= c.min && count <= c.max) ?? null;
+type Oklab = [number, number, number];
+
+const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const toGamma = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+
+function hexToOklab(hex: string): Oklab {
+  const match = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!match) throw new Error(`Not a #rrggbb color: ${hex}`);
+  const n = parseInt(match[1], 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => toLinear(c / 255));
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
+function oklabToHex([L, a, b]: Oklab): string {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const rgb = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+  return `#${rgb
+    .map((c) => Math.round(Math.min(1, Math.max(0, toGamma(c))) * 255).toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+/** The color a fraction `t` (0 to 1) of the way from `from` to `to`, mixed in OKLab. Hex in, hex out. */
+export function mixOklab(from: string, to: string, t: number): string {
+  const a = hexToOklab(from);
+  const b = hexToOklab(to);
+  const k = Math.min(1, Math.max(0, t));
+  return oklabToHex([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]);
+}
+
+/** Fill for a county in the count view: null for zero, else `light` to `dark` by `countPosition`. */
+export function countColor(count: number, range: CountRange, light: string, dark: string): string | null {
+  const t = countPosition(count, range);
+  return t === null ? null : mixOklab(light, dark, t);
 }
 
 /** Datasets with no coverage: not painted on the map, listed in a "not mapped" note. */

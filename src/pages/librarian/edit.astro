@@ -19,22 +19,16 @@ import { LIMITS } from '@lib/community/librarianRules.mjs';
     <div class="field">
       <label for="f-name">Library name <span class="required">*</span></label>
       <input id="f-name" name="name" type="text" maxlength={LIMITS.name} required />
+      <p class="field-hint">For your library list. The public site names it by county and state, e.g. "Knox County, TN Community Data Library".</p>
       <p class="field-error" data-error-for="name"></p>
     </div>
 
     <CountyPicker />
 
-    <div class="field-row">
-      <div class="field">
-        <label for="f-place">Place name</label>
-        <input id="f-place" name="place_name" type="text" maxlength={LIMITS.placeName} />
-        <p class="field-error" data-error-for="place_name"></p>
-      </div>
-      <div class="field">
-        <label for="f-slug">Web address</label>
-        <input id="f-slug" type="text" readonly />
-        <p class="field-hint">Can't be changed.</p>
-      </div>
+    <div class="field">
+      <label for="f-slug">Web address</label>
+      <input id="f-slug" type="text" readonly />
+      <p class="field-hint">Can't be changed.</p>
     </div>
 
     <div class="field">
@@ -60,12 +54,25 @@ import { LIMITS } from '@lib/community/librarianRules.mjs';
     </form>
     <p class="field-error" id="editor-error" role="alert"></p>
   </section>
+
+  <section class="card" id="requests" hidden>
+    <h2>Co-librarian requests</h2>
+    <p class="note">
+      People who asked to help edit this library. Accepting adds them as an editor; declining removes the request. A
+      note, if you add one, is emailed to them with the answer. Reply to the email you got about a request to ask them
+      anything first.
+    </p>
+    <ul class="item-list" id="request-list"></ul>
+    <p class="note" id="request-empty">No open requests.</p>
+    <p class="field-error" id="request-error" role="alert"></p>
+  </section>
 </LibrarianPage>
 
 <script>
   import { editSlugFromLocation } from '@lib/librarian/portal';
   import { api, ApiError, pages, rebuildMessage, requireUser, showFieldErrors, showStatus } from '@lib/librarian/client';
   import { initCountyPicker } from '@lib/librarian/countyPicker';
+  import { requestRow, type JoinRequest } from '@lib/librarian/requestAnswers';
   import type { User } from '@netlify/identity';
 
   interface Library {
@@ -83,6 +90,7 @@ import { LIMITS } from '@lib/community/librarianRules.mjs';
   const form = document.getElementById('edit-form') as HTMLFormElement;
   const county = initCountyPicker(document.querySelector('[data-county-picker]') as HTMLElement);
   const editorError = document.getElementById('editor-error') as HTMLElement;
+  const requestError = document.getElementById('request-error') as HTMLElement;
   const slug = editSlugFromLocation(location.pathname, location.search);
   const path = `/${encodeURIComponent(slug ?? '')}`;
   const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -96,7 +104,6 @@ import { LIMITS } from '@lib/community/librarianRules.mjs';
       ? `Published at ${pages.community(lib.slug)}. Saving rebuilds the public page.`
       : 'Waiting for approval by the Community Data Libraries team. Changes are saved now and published once approved.';
     field('f-name').value = lib.name;
-    field('f-place').value = lib.place_name ?? '';
     field('f-slug').value = lib.slug;
     field('f-description').value = lib.description ?? '';
     county.set(lib.county_fips);
@@ -133,6 +140,25 @@ import { LIMITS } from '@lib/community/librarianRules.mjs';
     );
   }
 
+  function renderRequests(requests: JoinRequest[]) {
+    requestError.textContent = '';
+    document.getElementById('request-empty')!.hidden = requests.length > 0;
+    document.getElementById('request-list')!.replaceChildren(
+      ...requests.map((req) =>
+        requestRow(req, {
+          slug: slug!,
+          acceptLabel: 'Accept',
+          declineLabel: 'Decline',
+          onAnswered: (result) => {
+            if (result.editors) renderEditors(result.editors);
+            renderRequests(result.requests ?? []);
+          },
+          onError: (text) => (requestError.textContent = text),
+        })
+      )
+    );
+  }
+
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const data = new FormData(form);
@@ -141,7 +167,7 @@ import { LIMITS } from '@lib/community/librarianRules.mjs';
     try {
       const result = await api(path, {
         method: 'PUT',
-        body: { name: data.get('name'), place_name: data.get('place_name'), description: data.get('description'), county_fips: county.value() },
+        body: { name: data.get('name'), description: data.get('description'), county_fips: county.value() },
       });
       showFieldErrors(form, []);
       fill(result.library);
@@ -174,15 +200,28 @@ import { LIMITS } from '@lib/community/librarianRules.mjs';
     }
     me = await requireUser();
     if (!me) return;
-    const { library, canEdit } = (await api(path)) as { library: Library; canEdit: boolean };
+    const { library, canEdit, canManageEditors, requests } = (await api(path)) as {
+      library: Library;
+      canEdit: boolean;
+      canManageEditors?: boolean;
+      requests?: JoinRequest[];
+    };
     fill(library);
     form.hidden = false;
     document.getElementById('editors')!.hidden = false;
+    if (canManageEditors && library.approved) {
+      renderRequests(requests ?? []);
+      document.getElementById('requests')!.hidden = false;
+    }
     if (!canEdit) {
-      // Admins can look at a library they don't edit, but not change it.
+      // Admins who don't edit this library can manage its editors and requests, but not its details.
       form.querySelectorAll('input, textarea, button').forEach((el) => el.setAttribute('disabled', ''));
-      document.getElementById('add-editor-form')!.hidden = true;
-      showStatus('You can see this library because you approve libraries, but only its editors can change it.');
+      if (!canManageEditors) document.getElementById('add-editor-form')!.hidden = true;
+      showStatus(
+        canManageEditors
+          ? 'You are an admin, not an editor of this library: you can add or remove its co-librarians and answer requests, but only its editors can change its details.'
+          : 'Only this library’s editors can change it.'
+      );
     }
   }
 

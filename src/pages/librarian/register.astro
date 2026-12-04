@@ -19,26 +19,19 @@ const [addressBefore, addressAfter] = libraryHref(SLUG_MARK).split(SLUG_MARK);
     <div class="field">
       <label for="f-name">Library name <span class="required">*</span></label>
       <input id="f-name" name="name" type="text" maxlength={LIMITS.name} required placeholder="e.g. Knox County Data Library" />
+      <p class="field-hint">For your library list. The public site names it by county and state, e.g. "Knox County, TN Community Data Library".</p>
       <p class="field-error" data-error-for="name"></p>
     </div>
 
     <CountyPicker />
 
-    <div class="field-row">
-      <div class="field">
-        <label for="f-place">Place name</label>
-        <input id="f-place" name="place_name" type="text" maxlength={LIMITS.placeName} placeholder="e.g. Knoxville" />
-        <p class="field-hint">Used in "Data for …". Defaults to the library name.</p>
-        <p class="field-error" data-error-for="place_name"></p>
-      </div>
-      <div class="field">
-        <label for="f-slug">Web address</label>
-        <input id="f-slug" name="slug" type="text" maxlength={LIMITS.slug} pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="knox-county" />
-        <p class="field-hint">
-          <code>{addressBefore}<span id="slug-preview">…</span>{addressAfter}</code>. It can't be changed later.
-        </p>
-        <p class="field-error" data-error-for="slug"></p>
-      </div>
+    <div class="field">
+      <label for="f-slug">Web address</label>
+      <input id="f-slug" name="slug" type="text" maxlength={LIMITS.slug} pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="knox-county" />
+      <p class="field-hint">
+        <code>{addressBefore}<span id="slug-preview">…</span>{addressAfter}</code>. It can't be changed later.
+      </p>
+      <p class="field-error" data-error-for="slug"></p>
     </div>
 
     <div class="field">
@@ -93,7 +86,6 @@ const [addressBefore, addressAfter] = libraryHref(SLUG_MARK).split(SLUG_MARK);
         method: 'POST',
         body: {
           name: data.get('name'),
-          place_name: data.get('place_name'),
           slug: data.get('slug'),
           description: data.get('description'),
           county_fips: county.value(),
@@ -106,8 +98,19 @@ const [addressBefore, addressAfter] = libraryHref(SLUG_MARK).split(SLUG_MARK);
       (document.getElementById('registered-edit') as HTMLAnchorElement).href = pages.edit(library.slug);
       document.getElementById('registered')!.hidden = false;
     } catch (err) {
-      if (err instanceof ApiError) showFieldErrors(form, err.errors, err.message);
-      else showStatus(err instanceof Error ? err.message : String(err), 'error');
+      if (err instanceof ApiError) {
+        showFieldErrors(form, err.errors, err.message);
+        // The county already has a published library: offer to ask to join it (web#71).
+        const taken = err.errors.find((e) => e.field === 'county_fips' && e.existing && !e.existing.pending);
+        const slot = form.querySelector<HTMLElement>('[data-error-for="county_fips"]');
+        if (taken?.existing && slot) {
+          const join = Object.assign(document.createElement('a'), {
+            href: pages.join(taken.existing.slug),
+            textContent: `Ask to join ${taken.existing.name}`,
+          });
+          slot.append(' ', join);
+        }
+      } else showStatus(err instanceof Error ? err.message : String(err), 'error');
     } finally {
       button.disabled = false;
     }

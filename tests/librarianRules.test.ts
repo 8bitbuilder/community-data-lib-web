@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 
 import { createVocabulary } from '../src/lib/community/geoVocabulary.mjs';
 import {
+  canManageEditors,
   checkAddEditor,
+  checkAnswerRequest,
+  checkJoinRequest,
+  checkWithdrawRequest,
+  LIMITS,
   checkRegistration,
   checkRemoveEditor,
   checkReview,
@@ -143,6 +148,7 @@ test('editors can add editors; duplicates, bad emails and outsiders are refused'
   assert.equal(checkAddEditor({ editors: knoxEditors, user: editor, email: 'HELPER@knoxdata.org' }).status, 409);
   assert.equal(checkAddEditor({ editors: knoxEditors, user: editor, email: 'not an email' }).status, 400);
   assert.equal(checkAddEditor({ editors: knoxEditors, user: stranger, email: 'x@y.org' }).status, 403);
+  assert.deepEqual(checkAddEditor({ editors: knoxEditors, user: admin, email: 'X@Y.org' }), { ok: true, email: 'x@y.org' }, 'admins grant directly');
   const full = Array.from({ length: 10 }, (_, i) => `e${i}@x.org`);
   assert.equal(checkAddEditor({ editors: full, user: { email: 'e0@x.org' }, email: 'new@x.org' }).status, 400);
 });
@@ -153,9 +159,54 @@ test('editors can remove editors, themselves included, but never the last one', 
   assert.equal(checkRemoveEditor({ editors: ['solo@x.org'], user: { email: 'solo@x.org' }, email: 'solo@x.org' }).status, 409);
   assert.equal(checkRemoveEditor({ editors: knoxEditors, user: editor, email: 'nobody@x.org' }).status, 404);
   assert.equal(checkRemoveEditor({ editors: knoxEditors, user: stranger, email: 'helper@knoxdata.org' }).status, 403);
+  assert.deepEqual(checkRemoveEditor({ editors: knoxEditors, user: admin, email: 'helper@knoxdata.org' }), { ok: true, email: 'helper@knoxdata.org' });
+  assert.equal(checkRemoveEditor({ editors: ['solo@x.org'], user: admin, email: 'solo@x.org' }).status, 409, 'admins keep the last editor too');
+});
+
+test('admins manage any library’s co-librarians; editors and admins only', () => {
+  assert.equal(canManageEditors(knoxEditors, editor), true);
+  assert.equal(canManageEditors(knoxEditors, admin), true);
+  assert.equal(canManageEditors(knoxEditors, stranger), false);
+  assert.equal(canManageEditors(knoxEditors, null), false);
 });
 
 // ── Approval ─────────────────────────────────────────────────
+
+test('anyone logged in may ask once to join a published library they do not edit (web#71)', () => {
+  const ask = (overrides = {}) => checkJoinRequest({ community: knox, editors: knoxEditors, requests: [], user: stranger, message: '', ...overrides });
+  assert.deepEqual(ask({ message: '  Hello  ' }), { ok: true, email: 'stranger@example.org', message: 'Hello' });
+  assert.equal((ask() as { message: string | null }).message, null, 'an empty note is stored as null');
+  assert.equal(ask({ user: null }).status, 403);
+  assert.equal(ask({ user: { email: 'Librarian@KnoxData.org', roles: [] } }).status, 409, 'editors are already in');
+  assert.equal(ask({ requests: [{ email: 'STRANGER@example.org' }] }).status, 409, 'one open request each');
+  assert.equal(ask({ community: { ...knox, approved: false } }).status, 404, 'pending libraries are not open yet');
+  assert.equal(ask({ message: 'x'.repeat(LIMITS.requestMessage + 1) }).status, 400);
+  const full = Array.from({ length: LIMITS.editors }, (_, i) => `e${i}@x.org`);
+  assert.equal(ask({ editors: full }).status, 409, 'no room for another editor');
+  const flooded = Array.from({ length: LIMITS.requests }, (_, i) => ({ email: `r${i}@x.org` }));
+  assert.equal(ask({ requests: flooded }).status, 409, 'too many open requests');
+});
+
+test('editors and admins accept or decline requests, with an optional note; accepting respects the editor limit', () => {
+  const requests = [{ email: 'stranger@example.org' }];
+  const answer = (overrides = {}) =>
+    checkAnswerRequest({ editors: knoxEditors, requests, user: editor, email: 'Stranger@Example.org', accept: true, ...overrides });
+  assert.deepEqual(answer(), { ok: true, email: 'stranger@example.org', note: null });
+  assert.deepEqual(answer({ note: '  Welcome!  ' }), { ok: true, email: 'stranger@example.org', note: 'Welcome!' });
+  assert.equal(answer({ note: 'x'.repeat(LIMITS.answerNote + 1) }).status, 400);
+  assert.equal(answer({ user: stranger }).status, 403);
+  assert.equal(answer({ user: admin }).ok, true, 'admins answer requests for any library');
+  assert.equal(answer({ email: 'other@example.org' }).status, 404);
+  const full = [editor.email, ...Array.from({ length: LIMITS.editors - 1 }, (_, i) => `e${i}@x.org`)];
+  assert.equal(answer({ editors: full }).status, 409);
+  assert.equal(answer({ editors: full, accept: false }).ok, true, 'declining is always possible');
+});
+
+test('people withdraw only their own request', () => {
+  const requests = [{ email: 'stranger@example.org' }];
+  assert.deepEqual(checkWithdrawRequest({ requests, user: stranger }), { ok: true, email: 'stranger@example.org' });
+  assert.equal(checkWithdrawRequest({ requests, user: editor }).status, 404);
+});
 
 test('only admins approve or reject, and only libraries that are waiting', () => {
   const pending = { ...knox, approved: false };
