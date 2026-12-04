@@ -21,70 +21,154 @@ const sortedResources = [...resources].sort((l, r) => {
 const allThemes = [...new Set(
   resources.flatMap(r => r.data.dataThemes.length > 0 ? r.data.dataThemes : r.data.tags)
 )].sort((a, b) => a.localeCompare(b));
-
-// ── Pedagogical ──────────────────────────────────────────────────
 const allPedagogicalTags = extractPedagogicalTags(resources);
 
-// Proposed grouping of the tags already in the catalog. Matching ignores case.
-const PEDAGOGICAL_CATEGORIES: { name: string; tags: string[] }[] = [
+// ── Pedagogical ──────────────────────────────────────────────────
+const PEDAGOGICAL_CATEGORIES: {
+  name: string;
+  tags: { label: string; values: string[] }[];
+}[] = [
   {
-    name: 'Civic and teaching',
-    tags: ['civic-education', 'data-literacy', 'policy-analysis', 'quantitative-methods', 'social-justice'],
-  },
-  {
-    name: 'Data type and scale',
+    name: 'ANOVA / chi-square',
     tags: [
-      'all discrete', 'has categorical variable', 'has multiple numeric columns', 'mixed types',
-      'multivariate', 'large dataset', 'medium dataset', 'large scale values', 'single digit values',
+      { label: 'One-Way Anova', values: ['good for one way anova'] },
+      { label: 'Two-Way Anova', values: ['good for two way anova'] },
+      { label: 'Chi-Square GOF', values: ['good for chi square gof'] },
+      { label: 'Chi-Square Independence', values: ['good for chi square independence'] },
+      { label: 'Paired t-Test', values: ['good for paired t test'] },
     ],
   },
   {
-    name: 'Spread and distribution',
+    name: 'Association',
     tags: [
-      'high variability', 'moderate variability', 'low variability', 'restricted range', 'wide range',
-      'approximately normal', 'bimodal distribution', 'left skewed distribution',
-      'right skewed distribution', 'symmetric distribution', 'contains outliers', 'extreme outliers',
-      'passes normality test', 'fails normality test',
+      { label: 'Positive Correlation', values: ['positive correlation'] },
+      { label: 'Negative Correlation', values: ['negative correlation'] },
+      { label: 'No Correlation', values: ['no correlation'] },
+      { label: 'Strong Correlation', values: ['strong correlation'] },
+      { label: 'Moderate Correlation', values: ['moderate correlation'] },
+      { label: 'Weak Correlation', values: ['weak correlation'] },
+      { label: 'Linear Relationship', values: ['linear relationship'] },
+      { label: 'Nonlinear Relationship', values: ['nonlinear relationship'] },
+      { label: 'Exponential Pattern', values: ['exponential pattern'] },
     ],
   },
   {
-    name: 'Groups and summary statistics',
+    name: 'Automation rules',
     tags: [
-      'has group comparison candidates', 'has paired test candidates', 'two groups present',
-      'multiple groups present', 'groups have different centers', 'groups have different spreads',
-      'groups overlap substantially', 'has mode', 'mean median similar', 'mean median different',
-      'meets minimum sample size', 'large enough for clt', 'meets equal variance assumption',
-      'violates equal variance assumption',
+      { label: 'Categorical Variable(s)', values: ['has categorical variable'] },
+      { label: 'Group Comparison Candidates', values: ['has group comparison candidates'] },
+      { label: 'Multiple Numeric Columns', values: ['has multiple numeric columns'] },
+      { label: 'Paired Test Candidates', values: ['has paired test candidates'] },
     ],
   },
   {
-    name: 'Relationships',
+    name: 'Central tendency',
     tags: [
-      'positive correlation', 'negative correlation', 'strong correlation', 'moderate correlation',
-      'weak correlation', 'linear relationship', 'nonlinear relationship', 'curved relationship',
-      'exponential pattern', 'good linear fit', 'moderate linear fit', 'poor linear fit',
-      'has influential points', 'regression appropriate',
+      { label: 'Has Mode', values: ['has mode'] },
+      { label: 'Similar Mean and Median', values: ['mean median similar'] },
+      { label: 'Different Mean and Median', values: ['mean median different'] },
     ],
   },
   {
-    name: 'Analysis methods',
+    name: 'Comparison capabilities',
     tags: [
-      'good for one way anova', 'good for chi square gof', 'good for chi square independence',
-      'good for one proportion z test', 'good for one sample t test', 'good for one sample z test',
-      'good for paired t test', 'good for two sample t test', 'good for two sample z test',
-      'good for two proportion z test', 'good for transformation',
+      { label: 'Two Groups', values: ['two groups present'] },
+      { label: 'Multiple Groups', values: ['multiple groups present'] },
+      { label: 'Different-Center Groups', values: ['groups have different centers'] },
+      { label: 'Different-Spread Groups', values: ['groups have different spreads'] },
+      { label: 'Overlapping Groups', values: ['groups overlap substantially'] },
+    ],
+  },
+  {
+    name: 'Distribution shape',
+    tags: [
+      { label: 'Approximately Normal Distribution', values: ['approximately normal'] },
+      { label: 'Symmetric Distribution', values: ['symmetric distribution'] },
+      { label: 'Left-Skewed Distribution', values: ['left skewed distribution'] },
+      { label: 'Right-Skewed Distribution', values: ['right skewed distribution'] },
+      { label: 'Bimodal Distribution', values: ['bimodal distribution'] },
+      { label: 'Uniform Distribution', values: ['uniform distribution'] },
+    ],
+  },
+  {
+    name: 'Inference procedures',
+    tags: [
+      {
+        label: 'One-Sample Inf. Tests',
+        values: ['good for one sample t test', 'good for one sample z test'],
+      },
+      {
+        label: 'Two-Sample Inf. Tests',
+        values: ['good for two sample t test', 'good for two sample z test'],
+      },
+      { label: 'One-Proportion z-Test', values: ['good for one proportion z test'] },
+      { label: 'Two-Proportion z-Test', values: ['good for two proportion z test'] },
+    ],
+  },
+  {
+    name: 'Normality',
+    tags: [
+      { label: 'Passes Normality Test', values: ['passes normality test'] },
+      { label: 'Fails Normality Test', values: ['fails normality test'] },
+      { label: 'CLT: Large Enough', values: ['large enough for clt'] },
+    ],
+  },
+  {
+    name: 'Outliers',
+    tags: [
+      { label: 'No Outliers', values: ['no outliers'] },
+      { label: 'Outliers', values: ['contains outliers'] },
+      { label: 'Extreme Outliers', values: ['extreme outliers'] },
+    ],
+  },
+  {
+    name: 'Regression quality',
+    tags: [
+      { label: 'Good Linear Fit', values: ['good linear fit'] },
+      { label: 'Moderate Linear Fit', values: ['moderate linear fit'] },
+      { label: 'Poor Linear Fit', values: ['poor linear fit'] },
+      { label: 'Influential Points', values: ['has influential points'] },
+    ],
+  },
+  {
+    name: 'Statistical procedures',
+    tags: [
+      { label: 'Transformation (alt: Suitable for Transformation)', values: ['good for transformation'] },
+    ],
+  },
+  {
+    name: 'Structure & complexity',
+    tags: [
+      { label: 'Univariate', values: ['univariate'] },
+      { label: 'Bivariate', values: ['bivariate'] },
+      { label: 'Multivariate', values: ['multivariate'] },
+    ],
+  },
+  {
+    name: 'Variability',
+    tags: [
+      { label: 'Low Variability', values: ['low variability'] },
+      { label: 'Moderate Variability', values: ['moderate variability'] },
+      { label: 'High Variability', values: ['high variability'] },
     ],
   },
 ];
-const normTag = (t: string) => t.trim().toLowerCase();
-const mappedPedagogicalTags = new Set(PEDAGOGICAL_CATEGORIES.flatMap((c) => c.tags.map(normTag)));
+const normTag = (tag: string) => tag.trim().toLowerCase();
+
 const pedagogicalGroups = PEDAGOGICAL_CATEGORIES
-  .map((c) => ({ name: c.name, tags: allPedagogicalTags.filter((t) => c.tags.map(normTag).includes(normTag(t))) }));
-const unmappedPedagogicalTags = allPedagogicalTags.filter((t) => !mappedPedagogicalTags.has(normTag(t)));
-if (unmappedPedagogicalTags.length > 0) {
-  pedagogicalGroups.push({ name: 'Other', tags: unmappedPedagogicalTags });
-}
-const visiblePedagogicalGroups = pedagogicalGroups.filter((g) => g.tags.length > 0);
+  .map((category) => ({
+    name: category.name,
+    tags: category.tags.filter((tag) =>
+      tag.values.some((value) =>
+        allPedagogicalTags.some((storedTag) =>
+          normTag(storedTag) === normTag(value)
+        )
+      )
+    ),
+  }))
+  .filter((group) => group.tags.length > 0);
+
+const visiblePedagogicalGroups = pedagogicalGroups;
 
 // ── Geographic ───────────────────────────────────────────────────
 // Geography comes from each resource's `coverage` entries ({ level, geoid, counties? }), with the
@@ -308,14 +392,18 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
                   <p class="filter-empty">No pedagogical tags yet.</p>
                 ) : (
                   visiblePedagogicalGroups.map((group) => (
-                    <details class="ped-category">
+                                        <details class="ped-category">
                       <summary>{group.name}</summary>
                       <ul class="filter-list ped-list">
                         {group.tags.map((tag) => (
                           <li class="filter-item">
                             <label class="filter-check">
-                              <input type="checkbox" name="pedagogicalTag" value={tag} />
-                              <span>{tag}</span>
+                              <input
+                                type="checkbox"
+                                name="pedagogicalTag"
+                                value={tag.values.join('|')}
+                              />
+                              <span>{tag.label}</span>
                             </label>
                           </li>
                         ))}
@@ -711,7 +799,13 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
 
       const okSearch = !f.q || (el.dataset.search ?? '').includes(f.q);
       const okTheme = f.themes.length === 0 || f.themes.some((t) => elThemes.includes(t));
-      const okPed = f.ptags.length === 0 || f.ptags.some((t) => elPed.includes(t));
+      const okPed =
+        f.ptags.length === 0 ||
+        f.ptags.some((tagGroup) =>
+          tagGroup
+            .split('|')
+            .some((tag) => elPed.includes(tag))
+        );
       // Same meaning as the maps page: national data covers every state and county, and
       // statewide data covers every county in its state. If counties of a checked state are
       // also checked, only those counties count (plus national and statewide data).
@@ -828,7 +922,11 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
 
     // Check one filter option (used by URL params and by tag chips)
     function selectFilter(name: FilterName, value: string) {
-      const cb = checkboxes(name).find((c) => c.value === value);
+      const cb = checkboxes(name).find((c) =>
+        name === 'pedagogicalTag'
+          ? c.value.split('|').includes(value)
+          : c.value === value
+      );
       if (!cb) return;
       cb.checked = true;
       if (name === 'county') {
