@@ -155,6 +155,20 @@ const PEDAGOGICAL_CATEGORIES: {
 ];
 const normTag = (tag: string) => tag.trim().toLowerCase();
 
+function getPedagogicalChipTags(tags: string[]) {
+  const normalizedTags = new Set(tags.map(normTag));
+
+  return PEDAGOGICAL_CATEGORIES.flatMap((category) =>
+    category.tags.flatMap((tag) => {
+      const value = tag.values.find((candidate) =>
+        normalizedTags.has(normTag(candidate))
+      );
+
+      return value ? [{ label: tag.label, value }] : [];
+    })
+  );
+}
+
 const pedagogicalGroups = PEDAGOGICAL_CATEGORIES
   .map((category) => ({
     name: category.name,
@@ -282,7 +296,8 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
 ---
 
 <Layout title="Complete Catalog" description="All curated resources in the CDL complete catalog">
-  <div class="catalog-page">
+  <!-- data-ped-view="off" is the default; the Pedagogical View toggle updates it -->
+  <div class="catalog-page" data-ped-view="off">
 
     <!-- ── Hero: title + search ─────────────────────────── -->
     <section class="catalog-hero">
@@ -385,34 +400,6 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
                 )}
               </div>
 
-              <!-- Pedagogical -->
-              <div class="filter-group" role="group" aria-labelledby="fg-pedagogical">
-                <h3 class="filter-group-title" id="fg-pedagogical">Pedagogical</h3>
-                {visiblePedagogicalGroups.length === 0 ? (
-                  <p class="filter-empty">No pedagogical tags yet.</p>
-                ) : (
-                  visiblePedagogicalGroups.map((group) => (
-                                        <details class="ped-category">
-                      <summary>{group.name}</summary>
-                      <ul class="filter-list ped-list">
-                        {group.tags.map((tag) => (
-                          <li class="filter-item">
-                            <label class="filter-check">
-                              <input
-                                type="checkbox"
-                                name="pedagogicalTag"
-                                value={tag.values.join('|')}
-                              />
-                              <span>{tag.label}</span>
-                            </label>
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  ))
-                )}
-              </div>
-
               <div class="filter-actions">
                 <button type="button" class="reset-link" id="catalog-reset-btn">Reset</button>
               </div>
@@ -429,11 +416,16 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
           <div class="results-head">
             <p id="resource-count"><strong>{sortedResources.length}</strong> resources</p>
             <div class="results-head-right">
+              <!-- Pedagogical View toggle: shows/hides the Data & Science Ideas box and pedagogical chips -->
+              <label class="ped-view-switch">
+                <input type="checkbox" id="ped-view-toggle" role="switch" aria-controls="ideas-box" />
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                <span class="switch-label">Pedagogical View</span>
+              </label>
               <label class="sort-control">
                 <span>Sort by</span>
                 <select id="catalog-sort" name="sort">
                   <option value="relevance" selected>Relevance</option>
-                  <option value="updated">Recently Updated</option>
                   <option value="title">Name A-Z</option>
                 </select>
               </label>
@@ -451,6 +443,41 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
             </div>
           </div>
 
+          <!-- Data & Science Ideas (pedagogical filters); visible only in Pedagogical View -->
+          <section class="ideas-box" id="ideas-box" aria-labelledby="ideas-heading" hidden>
+            <h2 id="ideas-heading">Data &amp; Science Ideas</h2>
+            {visiblePedagogicalGroups.length === 0 ? (
+              <p class="filter-empty">No pedagogical tags yet.</p>
+            ) : (
+              <ul class="ideas-list">
+                {visiblePedagogicalGroups.map((group, i) => (
+                  <li class="ideas-row">
+                    <button
+                      type="button"
+                      class="ideas-category"
+                      aria-expanded="false"
+                      aria-controls={`ideas-tags-${i}`}
+                    >
+                      {group.name}
+                    </button>
+                    <div class="ideas-tags" id={`ideas-tags-${i}`} role="group" aria-label={group.name} hidden>
+                      {group.tags.map((tag) => (
+                        <label class="ideas-tag">
+                          <input
+                            type="checkbox"
+                            name="pedagogicalTag"
+                            value={tag.values.join('|')}
+                          />
+                          <span>{tag.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
           <!-- data-audience="community" is the default; JS updates it on load -->
           <section class="results" id="results-section" data-view="list" data-audience="community">
             <div class="active-filters" id="active-filters" aria-live="polite" hidden>
@@ -466,6 +493,7 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
                 <div class="cards-view">
                   {sortedResources.map((resource) => {
                     const themes = resource.data.dataThemes.length > 0 ? resource.data.dataThemes : resource.data.tags;
+                    const pedagogicalChipTags = getPedagogicalChipTags(resource.data.pedagogicalTags);
                     const previewHref = getPreviewHref(resource);
                     const resourceAudiences = getResourceAudiences(resource);
                     const geoChips = getGeoChips(resource);
@@ -490,14 +518,6 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
                           </h3>
                           <p>{resource.data.description}</p>
                           <div class="tag-rows">
-                            {(geoChips.length > 0 || geoAttrs.national) && (
-                              <div class="chips">
-                                {geoAttrs.national && <span class="chip chip-geo chip-static">National</span>}
-                                {geoChips.slice(0, 3).map((chip) => (
-                                  <button type="button" class="chip chip-geo" data-filter={chip.type} data-value={chip.value} title={chip.title}>{chip.label}</button>
-                                ))}
-                              </div>
-                            )}
                             {themes.length > 0 && (
                               <div class="chips">
                                 {themes.slice(0, 3).map((theme) => (
@@ -505,15 +525,21 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
                                 ))}
                               </div>
                             )}
-                            {resource.data.pedagogicalTags.length > 0 && (
-                              <div class="chips">
-                                {resource.data.pedagogicalTags.slice(0, 2).map((tag) => (
-                                  <button type="button" class="chip chip-pedagogical" data-filter="pedagogicalTag" data-value={tag}>{tag}</button>
+                            {pedagogicalChipTags.length > 0 && (
+                              <div class="chips chips-pedagogical">
+                                {pedagogicalChipTags.slice(0, 2).map(({ label, value }) => (
+                                  <button
+                                    type="button"
+                                    class="chip chip-pedagogical"
+                                    data-filter="pedagogicalTag"
+                                    data-value={value}
+                                  >
+                                    {label}
+                                  </button>
                                 ))}
                               </div>
                             )}
                           </div>
-                          <p class="meta-line">Updated {formatDate(resource.data.publishedDate)}</p>
                         </div>
                       </article>
                     );
@@ -526,15 +552,14 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
                     <thead>
                       <tr>
                         <th>Title</th>
-                        <th>Geographic</th>
                         <th>Content</th>
                         <th class="th-pedagogical">Pedagogical</th>
-                        <th>Updated</th>
                       </tr>
                     </thead>
                     <tbody>
                       {sortedResources.map((resource) => {
                         const themes = resource.data.dataThemes.length > 0 ? resource.data.dataThemes : resource.data.tags;
+                        const pedagogicalChipTags = getPedagogicalChipTags(resource.data.pedagogicalTags);
                         const previewHref = getPreviewHref(resource);
                         const resourceAudiences = getResourceAudiences(resource);
                         const geoChips = getGeoChips(resource);
@@ -557,27 +582,27 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
                             </td>
                             <td>
                               <div class="chips">
-                                {geoAttrs.national && <span class="chip chip-geo chip-static">National</span>}
-                                {geoChips.slice(0, 2).map((chip) => (
-                                  <button type="button" class="chip chip-geo" data-filter={chip.type} data-value={chip.value} title={chip.title}>{chip.label}</button>
-                                ))}
-                              </div>
-                            </td>
-                            <td>
-                              <div class="chips">
                                 {themes.slice(0, 2).map((theme) => (
                                   <button type="button" class="chip chip-theme" data-filter="theme" data-value={theme}>{theme}</button>
                                 ))}
                               </div>
                             </td>
                             <td class="td-pedagogical">
-                              <div class="chips">
-                                {resource.data.pedagogicalTags.slice(0, 2).map((tag) => (
-                                  <button type="button" class="chip chip-pedagogical" data-filter="pedagogicalTag" data-value={tag}>{tag}</button>
+                              {pedagogicalChipTags.length > 0 && (
+                              <div class="chips chips-pedagogical">
+                                {pedagogicalChipTags.slice(0, 2).map(({ label, value }) => (
+                                  <button
+                                    type="button"
+                                    class="chip chip-pedagogical"
+                                    data-filter="pedagogicalTag"
+                                    data-value={value}
+                                  >
+                                    {label}
+                                  </button>
                                 ))}
                               </div>
+                              )}
                             </td>
-                            <td class="td-meta">{formatDate(resource.data.publishedDate)}</td>
                           </tr>
                         );
                       })}
@@ -634,6 +659,33 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
         btn.setAttribute('aria-pressed', String(isActive));
       });
     }
+
+    // ── Pedagogical View toggle ───────────────────────────────────────
+    // On: show the Data & Science Ideas box and the yellow pedagogical chips. Off: hide both.
+    const catalogPage = document.querySelector<HTMLElement>('.catalog-page');
+    const pedViewToggle = document.getElementById('ped-view-toggle') as HTMLInputElement | null;
+    const ideasBox = document.getElementById('ideas-box');
+
+    function applyPedView(on: boolean) {
+      if (pedViewToggle) pedViewToggle.checked = on;
+      if (catalogPage) catalogPage.dataset.pedView = on ? 'on' : 'off';
+      if (ideasBox) ideasBox.hidden = !on;
+    }
+
+    pedViewToggle?.addEventListener('change', () => applyPedView(pedViewToggle.checked));
+
+    // ── Data & Science Ideas: show a category's tags beside it ────────
+    function setIdeasRow(tags: HTMLElement, expanded: boolean) {
+      tags.hidden = !expanded;
+      tags.closest('.ideas-row')?.querySelector('.ideas-category')?.setAttribute('aria-expanded', String(expanded));
+    }
+
+    document.querySelectorAll<HTMLButtonElement>('.ideas-category').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tags = btn.closest('.ideas-row')?.querySelector<HTMLElement>('.ideas-tags');
+        if (tags) setIdeasRow(tags, tags.hidden);
+      });
+    });
 
     // ── Audience switching (client-side, static-build compatible) ─────
     const audienceLabelEl = document.getElementById('audience-label-text');
@@ -733,8 +785,11 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
 
     const splitAttr = (value: string | undefined) => (value ?? '').split('|').filter(Boolean);
 
+    // Filter checkboxes live in the sidebar form and in the Data & Science Ideas box
     function checkboxes(name: FilterName): HTMLInputElement[] {
-      return Array.from(filterForm?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`) ?? []);
+      return Array.from(document.querySelectorAll<HTMLInputElement>(
+        `#catalog-filter-form input[name="${name}"], #ideas-box input[name="${name}"]`
+      ));
     }
     function checkedValues(name: FilterName): string[] {
       return checkboxes(name).filter((cb) => cb.checked).map((cb) => cb.value);
@@ -910,7 +965,7 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
       });
     });
 
-    // Make sure a checked option is visible (open its dropdowns / expanded lists)
+    // Make sure a checked option is visible (open its dropdowns / expanded lists / idea categories)
     function revealCheckbox(cb: HTMLInputElement) {
       const details = cb.closest('details');
       if (details) details.open = true;
@@ -918,6 +973,8 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
       if (sub) setSubList(sub, true);
       const list = cb.closest<HTMLElement>('.filter-list');
       if (list?.classList.contains('is-collapsed')) setSeeMore(list, true);
+      const ideasTags = cb.closest<HTMLElement>('.ideas-tags');
+      if (ideasTags) setIdeasRow(ideasTags, true);
     }
 
     // Check one filter option (used by URL params and by tag chips)
@@ -953,6 +1010,9 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
       }
       applyFilters();
     });
+
+    // Clicking a tag in the Data & Science Ideas box applies it as a filter
+    ideasBox?.addEventListener('change', applyFilters);
 
     searchForm?.addEventListener('submit', (e) => { e.preventDefault(); applyFilters(); });
     searchInput?.addEventListener('input', applyFilters);
@@ -997,8 +1057,8 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
 
     function clearAllFilters() {
       if (searchInput) searchInput.value = '';
-      filterForm
-        ?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+      document
+        .querySelectorAll<HTMLInputElement>('#catalog-filter-form input[type="checkbox"], #ideas-box input[type="checkbox"]')
         .forEach((cb) => {
           cb.checked = false;
         });
@@ -1020,6 +1080,8 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
     (['state', 'county', 'theme', 'pedagogicalTag'] as FilterName[]).forEach((name) => {
       initParams.getAll(name).forEach((value) => selectFilter(name, value.trim()));
     });
+    // Pedagogical View starts off, unless the URL already applies a pedagogical filter
+    applyPedView(checkedValues('pedagogicalTag').length > 0);
     applyFilters();
   </script>
 
@@ -1351,36 +1413,6 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
 
     .see-more:hover { background: none; color: #003F3B; box-shadow: none; transform: none; }
 
-    /* Pedagogical category dropdowns */
-    .ped-category {
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
-      background: #FFFFFF;
-    }
-
-    .ped-category > summary {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-2);
-      padding: var(--space-2) var(--space-3);
-      font-size: var(--font-size-sm);
-      font-weight: 600;
-      color: var(--color-text);
-      cursor: pointer;
-      list-style: none;
-    }
-
-    .ped-category > summary::-webkit-details-marker { display: none; }
-    .ped-category > summary::after { content: '▾'; color: var(--color-text-muted); transition: transform 0.15s ease; }
-    .ped-category[open] > summary::after { transform: rotate(180deg); }
-
-    .ped-category .filter-list {
-      max-height: 220px;
-      overflow-y: auto;
-      padding: 0 var(--space-3) var(--space-3);
-    }
-
     .filter-actions {
       display: flex;
       align-items: center;
@@ -1600,8 +1632,54 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
     .results-head-right {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
+      justify-content: flex-end;
       gap: var(--space-4);
     }
+
+    /* ── Pedagogical View switch ─────── */
+    .ped-view-switch {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .ped-view-switch input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      opacity: 0;
+    }
+
+    .switch-track {
+      position: relative;
+      flex-shrink: 0;
+      width: 36px;
+      height: 20px;
+      border-radius: 999px;
+      background: #C9D3D1;
+      transition: background 0.15s ease;
+    }
+
+    .switch-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+      transition: transform 0.15s ease;
+    }
+
+    .ped-view-switch input:checked + .switch-track { background: #005B56; }
+    .ped-view-switch input:checked + .switch-track .switch-thumb { transform: translateX(16px); }
+    .ped-view-switch input:focus-visible + .switch-track { outline: 2px solid #005B56; outline-offset: 2px; }
 
     /* ── Sort dropdown ───────────────── */
     .sort-control {
@@ -1672,6 +1750,122 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
       background: var(--color-primary);
       color: #F8FAFC;
     }
+
+    /* ── Data & Science Ideas box ────── */
+    .ideas-box {
+      display: grid;
+      gap: var(--space-3);
+      padding: var(--space-5) var(--space-6);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-lg);
+      background: var(--color-surface);
+    }
+
+    .ideas-box[hidden] { display: none; }
+
+    .ideas-box h2 {
+      margin: 0;
+      font-size: var(--font-size-base);
+      font-weight: 700;
+      color: var(--color-text);
+    }
+
+    .ideas-list {
+      list-style: none;
+      margin: 0;
+      padding: 0 0 0 var(--space-4);
+      display: grid;
+      gap: var(--space-1);
+    }
+
+    .ideas-row {
+      display: grid;
+      grid-template-columns: minmax(160px, 220px) 1fr;
+      align-items: start;
+      gap: var(--space-3);
+    }
+
+    .ideas-category {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      justify-self: start;
+      padding: 3px 0;
+      border: 0;
+      background: none;
+      color: var(--color-text);
+      font-family: var(--font-sans);
+      font-size: var(--font-size-sm);
+      font-weight: 400;
+      line-height: 1.35;
+      text-align: left;
+      cursor: pointer;
+      box-shadow: none;
+      transform: none;
+    }
+
+    .ideas-category:hover {
+      background: none;
+      color: #005B56;
+      text-decoration: underline;
+      box-shadow: none;
+      transform: none;
+    }
+
+    .ideas-category[aria-expanded="true"] { font-weight: 600; color: #005B56; }
+
+    .ideas-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+      padding: 2px 0;
+    }
+
+    .ideas-tags[hidden] { display: none; }
+
+    .ideas-tag {
+      position: relative;
+      display: inline-flex;
+      cursor: pointer;
+    }
+
+    .ideas-tag input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .ideas-tag span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 10px;
+      border: 1px solid #D9C79A;
+      border-radius: 999px;
+      background: #FFFFFF;
+      color: #51412B;
+      font-family: var(--font-tag);
+      font-size: 0.8125rem;
+      line-height: 1.35;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .ideas-tag:hover span { background: #F7EFD9; }
+    .ideas-tag input:checked + span { background: #F7EFD9; border-color: #51412B; font-weight: 600; }
+    .ideas-tag input:focus-visible + span { outline: 2px solid #005B56; outline-offset: 2px; }
+
+    @media (max-width: 640px) {
+      .ideas-box { padding: var(--space-4); }
+      .ideas-row { grid-template-columns: 1fr; gap: var(--space-1); }
+    }
+
+    /* ── Pedagogical View off: hide pedagogical chips (and the table's Pedagogical column) ── */
+    .catalog-page[data-ped-view="off"] .chips-pedagogical,
+    .catalog-page[data-ped-view="off"] .th-pedagogical,
+    .catalog-page[data-ped-view="off"] .td-pedagogical { display: none; }
 
     /* ── Active Filters section ─────────────── */
 
