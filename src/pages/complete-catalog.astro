@@ -155,6 +155,20 @@ const PEDAGOGICAL_CATEGORIES: {
 ];
 const normTag = (tag: string) => tag.trim().toLowerCase();
 
+function getPedagogicalChipTags(tags: string[]) {
+  const normalizedTags = new Set(tags.map(normTag));
+
+  return PEDAGOGICAL_CATEGORIES.flatMap((category) =>
+    category.tags.flatMap((tag) => {
+      const value = tag.values.find((candidate) =>
+        normalizedTags.has(normTag(candidate))
+      );
+
+      return value ? [{ label: tag.label, value }] : [];
+    })
+  );
+}
+
 const pedagogicalGroups = PEDAGOGICAL_CATEGORIES
   .map((category) => ({
     name: category.name,
@@ -466,6 +480,7 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
                 <div class="cards-view">
                   {sortedResources.map((resource) => {
                     const themes = resource.data.dataThemes.length > 0 ? resource.data.dataThemes : resource.data.tags;
+                    const pedagogicalChipTags = getPedagogicalChipTags(resource.data.pedagogicalTags);
                     const previewHref = getPreviewHref(resource);
                     const resourceAudiences = getResourceAudiences(resource);
                     const geoChips = getGeoChips(resource);
@@ -490,14 +505,6 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
                           </h3>
                           <p>{resource.data.description}</p>
                           <div class="tag-rows">
-                            {(geoChips.length > 0 || geoAttrs.national) && (
-                              <div class="chips">
-                                {geoAttrs.national && <span class="chip chip-geo chip-static">National</span>}
-                                {geoChips.slice(0, 3).map((chip) => (
-                                  <button type="button" class="chip chip-geo" data-filter={chip.type} data-value={chip.value} title={chip.title}>{chip.label}</button>
-                                ))}
-                              </div>
-                            )}
                             {themes.length > 0 && (
                               <div class="chips">
                                 {themes.slice(0, 3).map((theme) => (
@@ -505,10 +512,17 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
                                 ))}
                               </div>
                             )}
-                            {resource.data.pedagogicalTags.length > 0 && (
+                            {pedagogicalChipTags.length > 0 && (
                               <div class="chips">
-                                {resource.data.pedagogicalTags.slice(0, 2).map((tag) => (
-                                  <button type="button" class="chip chip-pedagogical" data-filter="pedagogicalTag" data-value={tag}>{tag}</button>
+                                {pedagogicalChipTags.slice(0, 2).map(({ label, value }) => (
+                                  <button
+                                    type="button"
+                                    class="chip chip-pedagogical"
+                                    data-filter="pedagogicalTag"
+                                    data-value={value}
+                                  >
+                                    {label}
+                                  </button>
                                 ))}
                               </div>
                             )}
@@ -526,7 +540,6 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
                     <thead>
                       <tr>
                         <th>Title</th>
-                        <th>Geographic</th>
                         <th>Content</th>
                         <th class="th-pedagogical">Pedagogical</th>
                         <th>Updated</th>
@@ -535,6 +548,7 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
                     <tbody>
                       {sortedResources.map((resource) => {
                         const themes = resource.data.dataThemes.length > 0 ? resource.data.dataThemes : resource.data.tags;
+                        const pedagogicalChipTags = getPedagogicalChipTags(resource.data.pedagogicalTags);
                         const previewHref = getPreviewHref(resource);
                         const resourceAudiences = getResourceAudiences(resource);
                         const geoChips = getGeoChips(resource);
@@ -557,25 +571,26 @@ function getPreviewHref(resource: (typeof resources)[number]): string {
                             </td>
                             <td>
                               <div class="chips">
-                                {geoAttrs.national && <span class="chip chip-geo chip-static">National</span>}
-                                {geoChips.slice(0, 2).map((chip) => (
-                                  <button type="button" class="chip chip-geo" data-filter={chip.type} data-value={chip.value} title={chip.title}>{chip.label}</button>
-                                ))}
-                              </div>
-                            </td>
-                            <td>
-                              <div class="chips">
                                 {themes.slice(0, 2).map((theme) => (
                                   <button type="button" class="chip chip-theme" data-filter="theme" data-value={theme}>{theme}</button>
                                 ))}
                               </div>
                             </td>
                             <td class="td-pedagogical">
+                              {pedagogicalChipTags.length > 0 && (
                               <div class="chips">
-                                {resource.data.pedagogicalTags.slice(0, 2).map((tag) => (
-                                  <button type="button" class="chip chip-pedagogical" data-filter="pedagogicalTag" data-value={tag}>{tag}</button>
+                                {pedagogicalChipTags.slice(0, 2).map(({ label, value }) => (
+                                  <button
+                                    type="button"
+                                    class="chip chip-pedagogical"
+                                    data-filter="pedagogicalTag"
+                                    data-value={value}
+                                  >
+                                    {label}
+                                  </button>
                                 ))}
                               </div>
+                              )}
                             </td>
                             <td class="td-meta">{formatDate(resource.data.publishedDate)}</td>
                           </tr>
